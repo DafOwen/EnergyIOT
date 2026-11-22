@@ -194,7 +194,7 @@ They are similar to Octopus/IFTTT triggers but I left out the time interval.
 - __Trigger_PerPrice_PriceAboveBelowValue__ - Trigger if price is above or below set value, depending if "Above" or "Bellow" in trigger name
 - __Trigger_PerPrice_SectionLow__ - Calculate lowest period in the day for set number of 30min prices, trigger if in that time
 - __Trigger_PerPrice_AverageAboveBelow__ - Trigger if current price above or below daily avaerage
-- __Trigger_PerPrice_SectionLowMultiDays__ - Trigger to find if section within lowest sction collection for pas X days
+- __Trigger_PerPrice_SectionLowMultiDays__ - Trigger to find if section within lowest section collection for past X days
 
 Unlike IFTTT - they are not set for a specific timespan.
 
