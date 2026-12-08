@@ -232,14 +232,12 @@ namespace EnergyIOT.DataAccess
 
                 //Container
                 Container actionGroupContainer = await targetDatabase.CreateContainerIfNotExistsAsync(_databaseConfig.ActionGroupCollection, _databaseConfig.ActionGroupPartition);
-                PartitionKey partitionKey = new(_databaseConfig.ActionGroupPartition);
-
                 //list of Tuples
                 List<(string, PartitionKey)> itemsToFind = [];
 
                 foreach (string groupID in actionGroupIDs)
                 {
-                    itemsToFind.Add((groupID.ToString(), partitionKey));
+                    itemsToFind.Add((groupID, new PartitionKey(groupID)));
                 }
 
                 //Fetch multiple

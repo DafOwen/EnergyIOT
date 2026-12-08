@@ -332,7 +332,7 @@ namespace EnergyIOT.Devices
                 ItemId = actionItem?.ItemId ?? string.Empty,
                 ItemName = actionItem?.ItemName ?? string.Empty,
                 TriggerName = triggerName,
-                FailureDatetime = DateTime.Now.ToString("dd/mm/yyyy HH:mm:ss"), //should be UK
+                FailureDatetime = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"),
                 Message = failureMessage,
                 Additional = additionalDetails
             };
