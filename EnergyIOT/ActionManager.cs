@@ -27,8 +27,15 @@ namespace EnergyIOT
 
             if (actionGroups?.Count == 0)
             {
-                logger.LogError("ActionManager-RunActions ActionGroups_ForTrigger returns no ActionGroups");
-                FailureAdd(trigger.Name, null, "ActionManager-RunActions ActionGroups_ForTrigger returns no ActionGroups");
+                string requestedGroupIDs = string.Join(", ", actiongroupIDsUnique);
+                string failureMessage = $"ActionGroups_ForTrigger returned no ActionGroups for GroupId(s): {requestedGroupIDs}";
+                logger.LogError("ActionManager-RunActions {FailureMessage}", failureMessage);
+
+                foreach (Action actionItem in trigger.Actions)
+                {
+                    FailureAdd(trigger.Name, actionItem, failureMessage);
+                }
+
                 return actionFailures;
             }
 
@@ -103,8 +110,10 @@ namespace EnergyIOT
             {
                 ItemId = actionItem?.ItemId ?? string.Empty,
                 ItemName = actionItem?.ItemName ?? string.Empty,
+                GroupId = actionItem?.GroupId ?? string.Empty,
+                DeviceId = actionItem?.DeviceId ?? string.Empty,
                 TriggerName = triggerName,
-                FailureDatetime = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"),
+                FailureDatetime = DateTimeOffset.UtcNow,
                 Message = failureMessage
             };
 

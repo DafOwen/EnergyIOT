@@ -302,8 +302,10 @@ namespace EnergyIOT.Devices
             {
                 ItemId = actionItem?.ItemId ?? string.Empty,
                 ItemName = actionItem?.ItemName ?? string.Empty,
+                GroupId = actionItem?.GroupId ?? string.Empty,
+                DeviceId = actionItem?.DeviceId ?? string.Empty,
                 TriggerName = triggerName,
-                FailureDatetime = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"),
+                FailureDatetime = DateTimeOffset.UtcNow,
                 Message = failureMessage,
                 Additional = additionalDetails
             };

@@ -52,8 +52,10 @@ public class ActionFailure
 {
     public string ItemId { get; set; }
     public string ItemName { get; set; }
+    public string GroupId { get; set; }
+    public string DeviceId { get; set; }
     public string TriggerName { get; set; }
-    public string FailureDatetime { get; set; }
+    public DateTimeOffset FailureDatetime { get; set; }
     public string Message { get; set; }
     public string Additional { get; set; }
 }

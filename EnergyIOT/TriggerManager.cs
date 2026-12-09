@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using EnergyIOT.Models;
 using EnergyIOT.DataAccess;
 using EnergyIOT.Devices;
+using TimeZoneConverter;
 
 namespace EnergyIOT
 {
@@ -873,6 +874,7 @@ namespace EnergyIOT
 
             string message = "";
             string subject = "Octopus Energy IOT Failures: ";
+            TimeZoneInfo ukTimeZone = TZConvert.GetTimeZoneInfo("Europe/London");
 
             if (isNotEmpty)
             {
@@ -884,7 +886,10 @@ namespace EnergyIOT
                     message += "<br/>Trigger : " + failure.TriggerName;
                     message += "<br/>Action : " + failure.ItemName;
                     message += "<br/>ActionID : " + failure.ItemId;
-                    message += "<br/>DateTime : " + failure.FailureDatetime;
+                    message += "<br/>Action group : " + failure.GroupId;
+                    message += "<br/>Device ID : " + failure.DeviceId;
+                    DateTimeOffset ukFailureTime = TimeZoneInfo.ConvertTime(failure.FailureDatetime, ukTimeZone);
+                    message += "<br/>DateTime (UK) : " + ukFailureTime.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
                     message += "<br/>Error Message : " + failure.Message;
                     message += "<br/>Additional details : " + failure.Additional;
                     message += "<br/><br/>";
