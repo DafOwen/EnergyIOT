@@ -76,7 +76,7 @@
       "Order": 5,
       "Active": true,
       "Value": null,
-      "ActionIDs": [ 3, 4, 7 ],
+      "ActionIDs": [ 3, 4, 7],
       "Modes": [
         {
           "Mode": "Default",
