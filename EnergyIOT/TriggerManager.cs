@@ -120,12 +120,23 @@ namespace EnergyIOT
             //Common Message body + Subject
             string notifyMessageBody = "New Prices Saved";
             string notifyMessageSubject = "";
+            bool forecastSectionAdded = false;
 
             foreach (Trigger triggerItem in sortedTriggerList)
             {
                 switch (triggerItem.Type)
                 {
                     case "Hourly_NotifyPricesList":
+                        if (!forecastSectionAdded)
+                        {
+                            string forecastBody = await Trigger_Hourly_SectionLowMultiDayForecast(unitRates, priceListColours);
+                            if (!string.IsNullOrWhiteSpace(forecastBody))
+                            {
+                                notifyMessageBody = AppendForecastSection(notifyMessageBody, forecastBody);
+                            }
+                            forecastSectionAdded = true;
+                        }
+
                         string notifyPricesListBody = Trigger_Hourly_NotifyPricesList(triggerItem, unitRates, priceListColours);
 
                         if (notifyPricesListBody.Trim() != "")
@@ -176,6 +187,15 @@ namespace EnergyIOT
                 }
             }//foreach trigger
 
+            if (!forecastSectionAdded)
+            {
+                string forecastBody = await Trigger_Hourly_SectionLowMultiDayForecast(unitRates, priceListColours);
+                if (!string.IsNullOrWhiteSpace(forecastBody))
+                {
+                    notifyMessageBody = AppendForecastSection(notifyMessageBody, forecastBody);
+                }
+            }
+
             SendEmail.SendEmailMsg(_emailConfig, _logger, "Energy Prices Update : " + notifyMessageSubject, notifyMessageBody);
 
             if (_actionFailures?.Count > 0)
@@ -185,6 +205,163 @@ namespace EnergyIOT
 
 
         }//Trigger_Hourly_Manager
+
+        private static string AppendForecastSection(string messageBody, string forecastBody)
+        {
+            const string separator = "<br/><hr>";
+            if (messageBody.EndsWith(separator, StringComparison.Ordinal))
+            {
+                messageBody = messageBody[..^separator.Length];
+            }
+
+            return messageBody + separator + forecastBody + separator;
+        }
+
+        private async Task<string> Trigger_Hourly_SectionLowMultiDayForecast(UnitRates unitRates, List<PriceListColour> priceListColours)
+        {
+            const int intervalMinutes = 30;
+
+            Trigger? trigger = await dataStore.GetActiveMultiDayPerPriceTrigger();
+            if (trigger == null)
+            {
+                return "<strong>Projected multi-day low sections</strong><br/>No active multi-day PerPrice triggers are configured.";
+            }
+
+            if (unitRates?.Results == null)
+            {
+                _logger.LogWarning("Multi-day low forecast cannot be calculated: no forecast prices were returned");
+                return "<strong>Projected multi-day low sections</strong><br/>No forecast prices are available to evaluate.";
+            }
+
+            var sortedPrices = unitRates.Results
+                .OrderBy(price => price.id, StringComparer.Ordinal)
+                .Select(price => (
+                    Price: price,
+                    StartUtc: DateTime.Parse(
+                        price.id,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)))
+                .ToList();
+
+            string triggerName = System.Net.WebUtility.HtmlEncode(trigger.Name ?? trigger.id ?? "Unnamed trigger");
+            List<string> activeModes = trigger.Modes?
+                .Where(mode => mode.Active && !string.IsNullOrWhiteSpace(mode.Mode))
+                .Select(mode => mode.Mode)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(mode => mode, StringComparer.Ordinal)
+                .ToList() ?? [];
+
+            string modesText = activeModes.Count > 0
+                ? string.Join(", ", activeModes.Select(mode => System.Net.WebUtility.HtmlEncode(mode)))
+                : "no active modes";
+
+            string triggerHeading = $"<strong>{triggerName}</strong> (active modes: {modesText})";
+
+            if (activeModes.Count == 0)
+            {
+                return $"{triggerHeading}<br/>No active mode is configured, so this trigger is not eligible to run.";
+            }
+
+            if (trigger.Actions?.Count is not > 0)
+            {
+                return $"{triggerHeading}<br/>No actions are configured, so this trigger would not run.";
+            }
+
+            if (trigger.Value is not decimal lookbackValue ||
+                lookbackValue <= 0 ||
+                lookbackValue != decimal.Truncate(lookbackValue) ||
+                lookbackValue > int.MaxValue)
+            {
+                _logger.LogWarning("Multi-day low forecast cannot be calculated for trigger {TriggerId}: invalid look-back days {LookbackDays}", trigger.id, trigger.Value);
+                return $"{triggerHeading}<br/>The look-back period is missing or invalid; unable to evaluate.";
+            }
+
+            int lookbackDays = (int)lookbackValue;
+            LowestDailySection historicalLow = await dataStore.GetDailyLowestForPeriod(lookbackDays);
+            if (historicalLow == null)
+            {
+                return $"{triggerHeading}<br/>No saved daily-low section was found in the last {lookbackDays} days; unable to evaluate.";
+            }
+
+            int sectionIntervals = historicalLow.NoIntervals > 0
+                ? historicalLow.NoIntervals
+                : 4;
+
+            if (sortedPrices.Count < sectionIntervals)
+            {
+                _logger.LogWarning("Multi-day low forecast cannot be calculated: fewer than {IntervalCount} forecast prices were returned", sectionIntervals);
+                return "<strong>Projected multi-day low sections</strong><br/>" +
+                    $"Not enough forecast prices are available to evaluate a {sectionIntervals}-interval section.";
+            }
+
+            List<(DateTime StartUtc, decimal Average)> matchingSections = [];
+            int windowsEvaluated = 0;
+
+            for (int startIndex = 0; startIndex <= sortedPrices.Count - sectionIntervals; startIndex++)
+            {
+                bool isContiguous = true;
+                for (int offset = 1; offset < sectionIntervals; offset++)
+                {
+                    if (sortedPrices[startIndex + offset].StartUtc -
+                        sortedPrices[startIndex + offset - 1].StartUtc != TimeSpan.FromMinutes(intervalMinutes))
+                    {
+                        isContiguous = false;
+                        continue;
+                    }
+                }
+
+                if (!isContiguous)
+                {
+                    continue;
+                }
+
+                windowsEvaluated++;
+                decimal average = sortedPrices
+                    .Skip(startIndex)
+                    .Take(sectionIntervals)
+                    .Sum(price => price.Price.ValueIncVat) / sectionIntervals;
+
+                if (average < historicalLow.AvgValueIncVat)
+                {
+                    matchingSections.Add((sortedPrices[startIndex].StartUtc, average));
+                }
+            }
+
+            if (windowsEvaluated == 0)
+            {
+                return $"{triggerHeading}<br/>No complete {sectionIntervals}-interval forecast section is available; unable to evaluate.";
+            }
+
+            if (matchingSections.Count == 0)
+            {
+                return "";
+            }
+
+            string table = "<table border='1' style='border-collapse:collapse'>" +
+                "<tr><th style='padding:5px'>Forecast window (local time)</th><th style='padding:5px'>Average</th></tr>";
+
+            foreach ((DateTime startUtc, decimal average) in matchingSections)
+            {
+                DateTime startLocal = startUtc.ToLocalTime();
+                DateTime endLocal = startUtc.AddMinutes(sectionIntervals * intervalMinutes).ToLocalTime();
+                string rowColour = GetPriceListColour(average, priceListColours);
+                table += $"<tr style='border: 1px solid black; border-collapse: collapse; background-color:{rowColour}'>" +
+                    $"<td style='padding:5px'>{startLocal:dd/MM/yyyy HH:mm} - {endLocal:HH:mm}</td>" +
+                    $"<td style='padding:5px'>{average:F2} p/kWh</td></tr>";
+            }
+
+            table += "</table>";
+            return "<strong>Projected multi-day low sections</strong><br/>" +
+                "These are projected new lows only; the current PerPrice trigger logic does not guarantee that an action will fire." +
+                $"<br/><br/>{triggerHeading}<br/>The forecast is likely to trigger the lowest-section action for:<br/>{table}";
+        }
+
+        private static string GetPriceListColour(decimal price, List<PriceListColour>? priceListColours)
+        {
+            return priceListColours?
+                .FirstOrDefault(colour => colour.From <= price && colour.To >= price)?
+                .Colour ?? "";
+        }
 
         //-----------------------HOURLY Triggers ---------------------
 

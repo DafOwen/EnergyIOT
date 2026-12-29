@@ -28,6 +28,7 @@ namespace EnergyIOT
                 try
                 {
                     smtpClient.Send(msg);
+                    logger.LogInformation("SMTP server accepted email with subject {Subject}", subject);
                 }
                 catch (Exception ex)
                 {

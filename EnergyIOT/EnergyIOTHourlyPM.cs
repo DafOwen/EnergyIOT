@@ -29,7 +29,7 @@ namespace EnergyIOT
 
 
         [Function("EnergyIOTHourlyPM")]
-        public void Run([TimerTrigger("0 0 16-22 * * *")] TimerInfo myTimer)
+        public async Task Run([TimerTrigger("0 0 16-22 * * *")] TimerInfo myTimer)
         {
             int triggerTimerLast = 22;
 
@@ -79,13 +79,13 @@ namespace EnergyIOT
             _dataStore.Config(databaseConfig);
             #endregion
 
-            UnitRates unitRates = GetAndSavePrices(_dataStore, energyAPIConfig).GetAwaiter().GetResult();
+            UnitRates unitRates = await GetAndSavePrices(_dataStore, energyAPIConfig);
 
             if (unitRates != null)
             {
                 //Hourly Triggers
                 TriggerManager triggerManager = new(_logger, _dataStore, _devicesGroups, retryConfig);
-                triggerManager.Trigger_Hourly_Manager(emailConfig, unitRates, pricelistColours);
+                await triggerManager.Trigger_Hourly_Manager(emailConfig, unitRates, pricelistColours);
             }
 
             if (myTimer.ScheduleStatus is not null)

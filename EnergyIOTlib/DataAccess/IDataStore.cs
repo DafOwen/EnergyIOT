@@ -9,6 +9,7 @@ namespace EnergyIOT.DataAccess
         Task<EnergyPrice> GePriceItemLast();
         Task<bool> SavePriceItems(UnitRates unitRates);
         Task<List<Trigger>> GetPerPriceTriggers(string mode);
+        Task<Trigger?> GetActiveMultiDayPerPriceTrigger();
         Task<List<Trigger>> GetHourlyTriggersSorted();
         Task<List<EnergyPrice>> GetDateSpanPrices(DateTime dateFrom, DateTime dateTo);
         Task<List<ActionGroup>> GetActionGroups(List<string> actionGroupIDs);

@@ -189,6 +189,32 @@ namespace EnergyIOT.DataAccess
             return sortedTriggerList;
         }
 
+        public async Task<Trigger?> GetActiveMultiDayPerPriceTrigger()
+        {
+            CheckConfig();
+
+            using (CosmosClient client = new(_databaseConfig.EndpointURI, _databaseConfig.PrimaryKey))
+            {
+                DatabaseResponse databaseResponse = await client.CreateDatabaseIfNotExistsAsync(_databaseConfig.DatabaseName);
+                Database targetDatabase = databaseResponse.Database;
+                Container triggerContainer = await targetDatabase.CreateContainerIfNotExistsAsync(_databaseConfig.TriggerCollection, _databaseConfig.TriggerPartition);
+
+                QueryDefinition queryDefinition = new QueryDefinition(
+                    "SELECT TOP 1 * FROM c WHERE c.Interval = @interval AND c.Type = @type AND c.Active = true")
+                    .WithParameter("@interval", "PerPrice")
+                    .WithParameter("@type", "SectionLow_Multi_Day");
+
+                using FeedIterator<Trigger> triggerFeed = triggerContainer.GetItemQueryIterator<Trigger>(queryDefinition);
+                if (!triggerFeed.HasMoreResults)
+                {
+                    return null;
+                }
+
+                FeedResponse<Trigger> response = await triggerFeed.ReadNextAsync();
+                return response.Resource.FirstOrDefault();
+            }
+        }
+
         public async Task<List<EnergyPrice>> GetDateSpanPrices(DateTime dateFrom, DateTime dateTo)
         {
             List<EnergyPrice> energyPrices = [];
